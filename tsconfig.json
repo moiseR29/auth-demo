@@ -1,0 +1,45 @@
+{
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDirs": [
+      "./src"
+    ],
+    "baseUrl": "./",
+    "paths": {
+      "@shared/*": [
+        "src/shared/*"
+      ],
+      "@infra/*": [
+        "src/infra/*"
+      ],
+      "@user/*": [
+        "src/user/*"
+      ],
+      "@auth/*": [
+        "src/auth/*"
+      ],
+    },
+    "target": "ES2019",
+    "module": "commonjs",
+    "lib": [
+      "ES2019"
+    ],
+    "types": [
+      "node",
+      "jest"
+    ],
+    "alwaysStrict": true,
+    "strict": true,
+    "strictPropertyInitialization": false,
+    "moduleResolution": "node",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "removeComments": true,
+    "esModuleInterop": true,
+    "useUnknownInCatchVariables": false
+  },
+  "include": [
+    "./src/**/*.ts",
+    "./test/**/*.ts"
+  ]
+}

@@ -1,0 +1,123 @@
+version: 2.1
+
+aliases:
+  - &set-environments
+    name: Set Environments by current Env
+    command: sh ./.circleci/environments.sh
+
+defaults: &defaults
+  docker:
+    - image: cimg/node:16.15.1
+  working_directory: ~/app
+  resource_class: medium
+
+commands:
+  yarn-config:
+    description: 'Prepare to Deploy or validate branch'
+    steps:
+      - checkout
+      - setup_remote_docker
+      - restore_cache:
+          key: node_modules-{{ checksum "package.json" }}
+      - run:
+          name: Install node modules
+          command: yarn
+      - save_cache:
+          key: node_modules-{{ checksum "package.json" }}
+          paths:
+            - ~/app/node_modules/
+      - run:
+          name: Generate build number
+          command: |
+            dateTime=$(git show -s --format="%ci" $CIRCLE_SHA1)
+            echo "{\"build\":\"$CIRCLE_SHA1\",\"datetime\":\"$dateTime\"}" > build.json
+      - save_cache:
+          key: build-{{ .Environment.CIRCLE_BRANCH }}-{{ .Environment.CIRCLE_SHA1 }}
+          paths:
+            - ~/app/
+  aws-config:
+    description: 'Configuring aws-cli'
+    parameters:
+      to:
+        type: string
+      env:
+        type: string
+    steps:
+      - run:
+          name: Installing deployment dependencies
+          working_directory: /
+          no_output_timeout: 30m
+          command: |
+            sudo apt-get -y -qq update
+            sudo apt-get install python3-pip python-dev build-essential
+            sudo pip3 install awsebcli==3.20
+            sudo pip3 install awscli
+      - run:
+          name: Deploying
+          command: eb deploy << parameters.to >> --label << parameters.env >>-<< pipeline.git.revision >>
+
+  slack-notification-success:
+    description: 'Slack notification CI on case success'
+    parameters:
+      to:
+        type: string
+    steps:
+      - run:
+          name: Deployment Success
+          when: on_success
+          command: |
+            curl -X POST -H 'Content-type: application/json' --data \
+              "{\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"Conversion Microservice deployed\"}},{\"type\":\"context\",\"elements\":[{\"type\":\"mrkdwn\",\"text\":\"📡 << parameters.to >>\"}]}]}" \
+              https://hooks.slack.com/services/$SLACK_SERVICE_ID
+
+  slack-notification-failed:
+    description: 'Slack notification CI on case failed'
+    parameters:
+      to:
+        type: string
+    steps:
+      - run:
+          name: Deployment or build failed
+          when: on_fail
+          command: |
+            curl -X POST -H 'Content-type: application/json' --data \
+              "{\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"Conversion Microservice deployment failed. ${CIRCLE_BUILD_URL}\"}},{\"type\":\"context\",\"elements\":[{\"type\":\"mrkdwn\",\"text\":\"❌ 📡 << parameters.to >>\"}]}]}" \
+              https://hooks.slack.com/services/$SLACK_SERVICE_ID
+
+jobs:
+  deploy-prod:
+    <<: *defaults
+    steps:
+      - checkout
+      - yarn-config
+      - aws-config:
+          to: 'auth-env'
+          env: 'prod'
+      - slack-notification-success:
+          to: 'prod'
+      - slack-notification-failed:
+          to: 'prod'
+
+workflows:
+  version: 2
+  build:
+    jobs:
+      - deploy-prod-approval:
+          type: approval
+          context:
+            - aws
+            - prod
+          filters:
+            branches:
+              only:
+                - main
+      - deploy-prod:
+          requires:
+            - deploy-prod-approval
+          context:
+            - aws
+            - prod
+          filters:
+            branches:
+              only:
+                - main

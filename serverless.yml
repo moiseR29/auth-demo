@@ -1,0 +1,103 @@
+service: auth
+
+useDotenv: true
+provider:
+  name: aws
+  runtime: nodejs16.x
+  versionFunctions: false
+  stage: ${opt:stage}
+  region: us-east-1
+  memorySize: 512
+  timeout: 20
+  iamRoleStatements:
+    - Effect: 'Allow'
+      Action:
+        - 'logs:CreateLogGroup'
+        - 'logs:CreateLogStream'
+        - 'logs:PutLogEvents'
+        - 'ec2:CreateNetworkInterface'
+        - 'ec2:DescribeNetworkInterfaces'
+        - 'ec2:DeleteNetworkInterface'
+        - 'ec2:AssignPrivateUpAddresses'
+        - 'ec2:UnassignPrivateIpAddresses'
+      Resource: '*'
+  vpc:
+    securityGroupIds:
+      - ${self:custom.${opt:stage}.SECURITY_GROUP_ID}
+    subnetIds:
+      - ${self:custom.${opt:stage}.SUBNET_ID_1}
+      - ${self:custom.${opt:stage}.SUBNET_ID_2}
+  deploymentBucket:
+    name: ${self:custom.${opt:stage}.DEPLOY_BUCKET}
+  
+  environment:
+    NODE_ENV: ${opt:stage}
+
+    AUTH_SECRET: ${self:custom.${opt:stage}.AUTH_SECRET}
+    AUTH_SESSION_SECRET: ${self:custom.${opt:stage}.AUTH_SESSION_SECRET}
+    AUTH_EXPIRED: ${self:custom.${opt:stage}.AUTH_EXPIRED}
+    REDIS_URL: ${self:custom.${opt:stage}.REDIS_URL}
+    PG_HOST: ${self:custom.${opt:stage}.PG_HOST}
+    PG_PORT: ${self:custom.${opt:stage}.PG_PORT}
+    PG_PASSWORD: ${self:custom.${opt:stage}.PG_PASSWORD}
+    PG_USER: ${self:custom.${opt:stage}.PG_USER}
+    PG_DATABASE: ${self:custom.${opt:stage}.PG_DATABASE}
+
+functions:
+  auth:
+    handler: dist/infra/server/lambda/ExpressLambda.handlerExpressLambda
+    description: 'The API entry point to Redis'
+    events:
+      - http:
+          path: /
+          method: ANY
+          cors: true
+      - http:
+          path: /{proxy+}
+          method: ANY
+          cors: true
+    timeout: 120
+
+plugins:
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    httpPort: 4200
+  dev:
+    SECURITY_GROUP_ID: ${env:SECURITY_GROUP_ID, "-"}
+    SUBNET_ID_1: ${env:SUBNET_ID_1, "-"}
+    SUBNET_ID_2: ${env:SUBNET_ID_2, "-"}
+    AUTH_SECRET: ${env:AUTH_SECRET, "-"}
+    AUTH_SESSION_SECRET: ${env:AUTH_SESSION_SECRET, "-"}
+    AUTH_EXPIRED: ${env:AUTH_EXPIRED, "-"}
+    REDIS_URL: ${env:REDIS_URL, "-"}
+    PG_HOST: ${env:PG_HOST, "-"}
+    PG_PORT: ${env:PG_PORT, "-"}
+    PG_PASSWORD: ${env:PG_PASSWORD, "-"}
+    PG_USER: ${env:PG_USER, "-"}
+    PG_DATABASE: ${env:PG_DATABASE, "-"}
+    DEPLOY_BUCKET: ${env:DEPLOY_BUCKET, "-"}
+
+package:
+  individually: true
+  include:
+    - config
+  exclude:
+    - __mocks__/**
+    - __tests__/**
+    - src/**
+    - docs/**
+    - .editorconfig
+    - .eslint*
+    - .*rc
+    - tsconfig.json
+    - tsconfig.build.json
+    - .nvmrc
+    - .circleci/**
+    - .env
+    - .env.example
+    - http/**
+    - migrations/**
+    - database.json
+    - scripts/**
